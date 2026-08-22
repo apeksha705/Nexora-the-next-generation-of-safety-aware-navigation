@@ -6,19 +6,17 @@ const routeController = require('../controllers/route.controller');
 const router = Router();
 
 // ─── Health ───────────────────────────────────────────────────────────────────
-/**
- * GET /api/health
- * Lightweight liveness check — confirms the API is reachable.
- */
 router.get('/health', routeController.health);
 
-// ─── Routes ───────────────────────────────────────────────────────────────────
+// ─── Locations ────────────────────────────────────────────────────────────────
 /**
- * POST /api/routes/generate
- * Core endpoint — generates safety-ranked route alternatives.
- *
- * Body: { start: { lat, lng }, destination: { lat, lng }, preference: 0–100, nightMode: bool }
+ * GET /api/locations?q=search_term
+ * Returns location suggestions from the curated directory.
+ * Optional ?q= parameter filters by name/city.
  */
+router.get('/locations', routeController.getLocations);
+
+// ─── Routes ───────────────────────────────────────────────────────────────────
 router.post('/routes/generate', routeController.generateRoutes);
 
 module.exports = router;

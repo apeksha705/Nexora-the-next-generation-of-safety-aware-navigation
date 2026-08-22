@@ -168,3 +168,33 @@ export async function checkBackendHealth() {
     return false;
   }
 }
+
+export async function fetchLocations(query = "") {
+  try {
+    const url = query
+      ? `${API_BASE_URL}/api/locations?q=${encodeURIComponent(query)}`
+      : `${API_BASE_URL}/api/locations`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("Failed to fetch locations");
+    const data = await res.json();
+    return data.locations || [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Fetch all available locations from the backend directory.
+ * Used by LocationSearch for autocomplete.
+ * Falls back to empty array if backend is unreachable.
+ */
+export async function fetchLocations() {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/locations`, { method: "GET" });
+    if (!res.ok) return [];
+    const data = await res.json();
+    return data.success ? data.locations : [];
+  } catch {
+    return [];
+  }
+}
