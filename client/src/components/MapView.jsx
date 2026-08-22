@@ -65,16 +65,29 @@ export default function MapView({ start, destination, routes, selectedRouteId, o
     if (isSelected) {
       return {
         color: color,
-        weight: 7,
+        weight: 6,
         opacity: 0.95,
+        lineCap: "round",
+        lineJoin: "round",
       };
     }
     return {
       color: color,
       weight: 4,
-      opacity: 0.35,
+      opacity: 0.45,
+      lineCap: "round",
+      lineJoin: "round",
     };
   };
+
+  // Sort routes so selected route renders LAST (on top of unselected routes)
+  const sortedRoutes = routes
+    ? [...routes].sort((a, b) => {
+        if (a.id === selectedRouteId) return 1;
+        if (b.id === selectedRouteId) return -1;
+        return 0;
+      })
+    : [];
 
   return (
     <div className="relative w-full h-full min-h-[400px] lg:min-h-full rounded-2xl overflow-hidden shadow-inner border border-slate-200 dark:border-slate-800">
@@ -117,35 +130,34 @@ export default function MapView({ start, destination, routes, selectedRouteId, o
           </Marker>
         )}
 
-        {/* Route Polylines */}
-        {routes &&
-          routes.map((route) => {
-            const isSelected = route.id === selectedRouteId;
-            const style = getPolylineStyle(route, isSelected);
+        {/* Route Polylines (Unselected rendered first, Selected rendered on top) */}
+        {sortedRoutes.map((route) => {
+          const isSelected = route.id === selectedRouteId;
+          const style = getPolylineStyle(route, isSelected);
 
-            return (
-              <Polyline
-                key={route.id}
-                positions={route.geometry}
-                pathOptions={style}
-                eventHandlers={{
-                  click: () => onSelectRoute(route.id),
-                }}
-              >
-                <Popup>
-                  <div className="space-y-1 text-xs">
-                    <div className="font-bold text-slate-900">{route.title}</div>
-                    <div className="text-slate-600">
-                      Safety Score: <b>{route.safetyScore}/100</b> ({route.riskLevel})
-                    </div>
-                    <div className="text-slate-600">
-                      {route.distance} km • {route.duration} min
-                    </div>
+          return (
+            <Polyline
+              key={route.id}
+              positions={route.geometry}
+              pathOptions={style}
+              eventHandlers={{
+                click: () => onSelectRoute(route.id),
+              }}
+            >
+              <Popup>
+                <div className="space-y-1 text-xs">
+                  <div className="font-bold text-slate-900">{route.title}</div>
+                  <div className="text-slate-600">
+                    Safety Score: <b>{route.safetyScore}/100</b> ({route.riskLevel})
                   </div>
-                </Popup>
-              </Polyline>
-            );
-          })}
+                  <div className="text-slate-600">
+                    {route.distance} km • {route.duration} min
+                  </div>
+                </div>
+              </Popup>
+            </Polyline>
+          );
+        })}
       </MapContainer>
 
       {/* Floating Legend */}

@@ -1,7 +1,7 @@
 /**
  * NEXORA Mock Data & Dynamic Route Generator Service
  * Provides realistic safety-aware routing simulation with dynamic factor weighting,
- * Night Journey adjustments, and coordinate polyline generation.
+ * Night Journey adjustments, and real street/highway polyline geometries via OSRM Foot API.
  */
 
 // Popular presets for instant 1-click judging demonstration
@@ -29,15 +29,84 @@ export const PRESET_LOCATIONS = [
   }
 ];
 
-// Utility: interpolate polyline points with slight curved offset to simulate realistic routes
-function generatePolyline(start, dest, deviationOffset, numPoints = 14) {
+/**
+ * Fetch exact street and highway foot polylines from OSRM (Open Source Routing Machine)
+ * Converts GeoJSON [lng, lat] coordinates to Leaflet [lat, lng] format.
+ */
+async function fetchOSRMGeometries(start, dest) {
+  try {
+    const directUrl = `https://router.project-osrm.org/route/v1/foot/${start.lng},${start.lat};${dest.lng},${dest.lat}?overview=full&geometries=geojson&alternatives=true`;
+    const res = await fetch(directUrl);
+    const data = await res.json();
+
+    const geometries = [];
+
+    if (data && Array.isArray(data.routes) && data.routes.length > 0) {
+      data.routes.forEach((r) => {
+        if (r.geometry && Array.isArray(r.geometry.coordinates)) {
+          // Convert GeoJSON [lng, lat] to Leaflet [lat, lng]
+          const leafletCoords = r.geometry.coordinates.map(([lng, lat]) => [lat, lng]);
+          geometries.push({
+            coords: leafletCoords,
+            distance: parseFloat((r.distance / 1000).toFixed(1)),
+            duration: Math.max(1, Math.round(r.duration / 60)),
+          });
+        }
+      });
+    }
+
+    // If OSRM returned fewer than 3 alternative routes, query via lateral waypoints
+    if (geometries.length < 3) {
+      const midLat = (start.lat + dest.lat) / 2;
+      const midLng = (start.lng + dest.lng) / 2;
+      const dLat = dest.lat - start.lat;
+      const dLng = dest.lng - start.lng;
+      const len = Math.sqrt(dLat * dLat + dLng * dLng) || 1;
+
+      const offsets = [0.004, -0.005, 0.008, -0.008];
+
+      for (const offset of offsets) {
+        if (geometries.length >= 3) break;
+
+        const wpLat = midLat + (-dLng / len) * offset;
+        const wpLng = midLng + (dLat / len) * offset;
+
+        try {
+          const wpUrl = `https://router.project-osrm.org/route/v1/foot/${start.lng},${start.lat};${wpLng.toFixed(6)},${wpLat.toFixed(6)};${dest.lng},${dest.lat}?overview=full&geometries=geojson`;
+          const wpRes = await fetch(wpUrl);
+          const wpData = await wpRes.json();
+
+          if (wpData && wpData.routes && wpData.routes[0] && wpData.routes[0].geometry) {
+            const leafletCoords = wpData.routes[0].geometry.coordinates.map(([lng, lat]) => [lat, lng]);
+            geometries.push({
+              coords: leafletCoords,
+              distance: parseFloat((wpData.routes[0].distance / 1000).toFixed(1)),
+              duration: Math.max(1, Math.round(wpData.routes[0].duration / 60)),
+            });
+          }
+        } catch (e) {
+          // ignore single waypoint failure
+        }
+      }
+    }
+
+    return geometries;
+  } catch (err) {
+    console.warn("[NEXORA] Could not fetch OSRM geometries in fallback:", err);
+    return [];
+  }
+}
+
+/**
+ * Fallback polyline generator if OSRM is offline
+ */
+function generatePolyline(start, dest, deviationOffset, numPoints = 20) {
   const points = [];
   const dLat = dest.lat - start.lat;
   const dLng = dest.lng - start.lng;
 
   for (let i = 0; i <= numPoints; i++) {
     const t = i / numPoints;
-    // Perpendicular offset for route alternative curve
     const arc = Math.sin(t * Math.PI) * deviationOffset;
     const lat = start.lat + dLat * t + arc * 0.4;
     const lng = start.lng + dLng * t - arc * 0.3;
@@ -49,28 +118,31 @@ function generatePolyline(start, dest, deviationOffset, numPoints = 14) {
 /**
  * Generates dynamic route options based on user parameters
  */
-export function generateMockRoutes({ start, destination, preference = 0.5, nightMode = false }) {
+export async function generateMockRoutes({ start, destination, preference = 0.5, nightMode = false }) {
   const startCoords = start || PRESET_LOCATIONS[0].start;
   const destCoords = destination || PRESET_LOCATIONS[0].destination;
+
+  // Attempt real street & highway foot routing via OSRM
+  const realGeometries = await fetchOSRMGeometries(startCoords, destCoords);
 
   // Base distances in km & speed calculations
   const directDist = Math.sqrt(
     Math.pow(destCoords.lat - startCoords.lat, 2) + Math.pow(destCoords.lng - startCoords.lng, 2)
-  ) * 111; // approx km per degree
+  ) * 111;
 
   const baseKm = Math.max(2.4, parseFloat(directDist.toFixed(1)));
 
   // Safest route: longer, highly lit, well populated, low crime
-  const safestDist = parseFloat((baseKm * 1.25).toFixed(1));
-  const safestDuration = Math.round(safestDist * 3.2); // min
+  const safestDist = realGeometries[1]?.distance || parseFloat((baseKm * 1.25).toFixed(1));
+  const safestDuration = realGeometries[1]?.duration || Math.round(safestDist * 3.2);
 
   // Balanced route: medium distance & safety
-  const balancedDist = parseFloat((baseKm * 1.1).toFixed(1));
-  const balancedDuration = Math.round(balancedDist * 3.0);
+  const balancedDist = realGeometries[2]?.distance || parseFloat((baseKm * 1.1).toFixed(1));
+  const balancedDuration = realGeometries[2]?.duration || Math.round(balancedDist * 3.0);
 
   // Fastest route: shortest distance, higher risk, isolated shortcuts
-  const fastestDist = baseKm;
-  const fastestDuration = Math.round(fastestDist * 2.8);
+  const fastestDist = realGeometries[0]?.distance || baseKm;
+  const fastestDuration = realGeometries[0]?.duration || Math.round(fastestDist * 2.8);
 
   // Night Mode impact on safety scores
   const nightFactorPenalty = nightMode ? 6 : 0;
@@ -104,10 +176,10 @@ export function generateMockRoutes({ start, destination, preference = 0.5, night
     isolation: nightMode ? 58 : 46,
   };
 
-  // Generate 3 Distinct Geometry Polylines
-  const safestGeometry = generatePolyline(startCoords, destCoords, 0.015);
-  const balancedGeometry = generatePolyline(startCoords, destCoords, -0.008);
-  const fastestGeometry = generatePolyline(startCoords, destCoords, 0.002);
+  // Assign Geometries (real street polylines or fallback)
+  const safestGeometry = realGeometries[1]?.coords || generatePolyline(startCoords, destCoords, 0.015);
+  const balancedGeometry = realGeometries[2]?.coords || generatePolyline(startCoords, destCoords, -0.008);
+  const fastestGeometry = realGeometries[0]?.coords || generatePolyline(startCoords, destCoords, 0.002);
 
   const routes = [
     {
@@ -133,7 +205,7 @@ export function generateMockRoutes({ start, destination, preference = 0.5, night
         "Low isolation rating with open public visibility",
         "Avoids documented high-crime intersections"
       ],
-      tradeoff: `Adds ${safestDuration - fastestDuration} min compared to fastest route for peak peace of mind.`
+      tradeoff: `Adds ${Math.max(1, safestDuration - fastestDuration)} min compared to fastest route for peak peace of mind.`
     },
     {
       id: "route-balanced",
@@ -153,7 +225,7 @@ export function generateMockRoutes({ start, destination, preference = 0.5, night
         "Moderate CCTV coverage near transit stations",
         "Saves travel time while maintaining reasonable safety threshold"
       ],
-      tradeoff: `Saves ${safestDuration - balancedDuration} min over Safest route with moderate risk exposure.`
+      tradeoff: `Saves ${Math.max(1, safestDuration - balancedDuration)} min over Safest route with moderate risk exposure.`
     },
     {
       id: "route-fastest",
@@ -168,19 +240,15 @@ export function generateMockRoutes({ start, destination, preference = 0.5, night
       geometry: fastestGeometry,
       factors: fastestFactors,
       explanation: [
-        "Direct shortcut passing through industrial backstreets",
-        "Low footfall and reduced ambient lighting",
+        "Direct shortcut passing through primary road network",
+        "Low footfall and reduced ambient lighting in sections",
         "Limited CCTV monitoring coverage",
         "Higher isolation index — exercise caution"
       ],
-      tradeoff: `Fastest by ${safestDuration - fastestDuration} min, but passes through isolated areas.`
+      tradeoff: `Fastest by ${Math.max(1, safestDuration - fastestDuration)} min, but passes through isolated areas.`
     }
   ];
 
-  // Determine recommended route based on preference
-  // If preference > 0.6 => safest recommended
-  // If preference between 0.35 and 0.6 => balanced recommended
-  // If preference < 0.35 => fastest recommended
   let recommendedId = "route-safest";
   if (preference < 0.35) {
     recommendedId = "route-fastest";
@@ -188,7 +256,6 @@ export function generateMockRoutes({ start, destination, preference = 0.5, night
     recommendedId = "route-balanced";
   }
 
-  // Sort/mark recommended
   const formattedRoutes = routes.map(r => ({
     ...r,
     isRecommended: r.id === recommendedId
@@ -206,3 +273,4 @@ export function generateMockRoutes({ start, destination, preference = 0.5, night
     }
   };
 }
+
