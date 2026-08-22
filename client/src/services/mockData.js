@@ -33,41 +33,33 @@ export const PRESET_LOCATIONS = [
 
 // ─── OSRM Real Road Geometry ───────────────────────────────────────────────────
 
-/**
- * Fetch a single route from OSRM using the given profile.
- * Profiles: 'foot', 'bike', 'driving'  — each produces a genuinely different path.
- */
-async function fetchOSRMProfile(profile, start, dest) {
-  const coords = `${start.lng},${start.lat};${dest.lng},${dest.lat}`;
-  const url = `https://router.project-osrm.org/route/v1/${profile}/${coords}?geometries=geojson&overview=full&steps=false`;
-
-  const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
-  if (!res.ok) throw new Error(`OSRM ${profile} responded with ${res.status}`);
-
-  const data = await res.json();
-  if (!data.routes || data.routes.length === 0) throw new Error(`OSRM ${profile} returned no routes`);
-
-  const r = data.routes[0];
-  return {
-    geometry: r.geometry.coordinates.map(([lng, lat]) => [lat, lng]),
-    distance: parseFloat((r.distance / 1000).toFixed(2)),
-    duration: Math.round(r.duration / 60),
-  };
-}
+const OSRM_BASE = "https://router.project-osrm.org/route/v1/foot";
 
 /**
- * Fetch 3 distinct real-road routes by querying three OSRM profiles in parallel.
- * foot   → safest  (pedestrian paths, avoids highways)
- * bike   → balanced (cycle lanes, quieter roads)
- * driving → fastest (direct road network)
+ * Fetch up to 3 real road-following routes from the OSRM public API.
+ * Returns array of { geometry: [[lat,lng],...], distance: km, duration: min }
+ * Geometry is already converted to Leaflet [lat, lng] order.
+ *
+ * @param {{ lat: number, lng: number }} start
+ * @param {{ lat: number, lng: number }} dest
+ * @returns {Promise<Array>}
  */
 async function fetchOSRMGeometry(start, dest) {
-  const [foot, bike, driving] = await Promise.all([
-    fetchOSRMProfile("foot",    start, dest),
-    fetchOSRMProfile("bike",    start, dest),
-    fetchOSRMProfile("driving", start, dest),
-  ]);
-  return [foot, bike, driving];
+  const coords = `${start.lng},${start.lat};${dest.lng},${dest.lat}`;
+  const url = `${OSRM_BASE}/${coords}?alternatives=3&geometries=geojson&overview=full&steps=false`;
+
+  const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
+  if (!res.ok) throw new Error(`OSRM responded with ${res.status}`);
+
+  const data = await res.json();
+  if (!data.routes || data.routes.length === 0) throw new Error("OSRM returned no routes");
+
+  // Convert GeoJSON [lng, lat] → Leaflet [lat, lng]
+  return data.routes.map((r) => ({
+    geometry: r.geometry.coordinates.map(([lng, lat]) => [lat, lng]),
+    distance: parseFloat((r.distance / 1000).toFixed(2)), // metres → km
+    duration: Math.round(r.duration / 60),                // seconds → min
+  }));
 }
 
 /**
