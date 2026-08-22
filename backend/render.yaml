@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: nexora-backend
+    runtime: node
+    rootDir: backend
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: PORT
+        value: 10000
+      - key: NODE_ENV
+        value: production
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: ROUTING_API_URL
+        sync: false
+      - key: ROUTING_API_KEY
+        sync: false
+      - key: USE_MOCK_ROUTING
+        value: "true"
