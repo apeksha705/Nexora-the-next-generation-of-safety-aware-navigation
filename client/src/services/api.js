@@ -90,7 +90,8 @@ function normaliseRoute(route, allRoutes) {
 export async function fetchGeneratedRoutes({ start, destination, preference = 0.5, nightMode = false }) {
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 5000);
+    // Render free tier cold starts can take 30-50 seconds
+    const timeoutId = setTimeout(() => controller.abort(), 55000);
 
     // Backend expects preference as integer 0–100; frontend uses 0.0–1.0
     const preferenceInt = Math.round(preference * 100);
@@ -154,7 +155,14 @@ export async function fetchGeneratedRoutes({ start, destination, preference = 0.
 
 export async function checkBackendHealth() {
   try {
-    const res = await fetch(`${API_BASE_URL}/api/health`, { method: "GET" });
+    // Render free tier may take up to 50s to wake from sleep
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 55000);
+    const res = await fetch(`${API_BASE_URL}/api/health`, {
+      method: "GET",
+      signal: controller.signal,
+    });
+    clearTimeout(timeoutId);
     return res.ok;
   } catch {
     return false;
