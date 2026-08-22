@@ -4,4 +4,18 @@
 AGENTS.md
 CLAUDE.md
 GEMINI.md
-skills-lock.json    
+skills-lock.json
+
+# Environment files — never commit secrets
+.env
+.env.local
+.env.*.local
+client/.env
+backend/.env
+
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+build/

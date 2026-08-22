@@ -31,7 +31,13 @@ export default function RouteExplanation({ explanation, tradeoff, category }) {
             <span className="font-semibold text-indigo-900 dark:text-indigo-300 uppercase text-[10px] tracking-wider block">
               Route Trade-off Assessment
             </span>
-            <span>{tradeoff}</span>
+            <span>
+              {typeof tradeoff === "object"
+                ? tradeoff.additionalMinutes === 0
+                  ? "This is the fastest available route."
+                  : `Adds ${tradeoff.additionalMinutes} min compared to the fastest route.`
+                : tradeoff}
+            </span>
           </div>
         </div>
       )}

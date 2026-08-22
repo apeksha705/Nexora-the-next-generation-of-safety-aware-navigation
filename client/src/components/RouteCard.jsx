@@ -31,11 +31,16 @@ export default function RouteCard({ route, isSelected, onSelect }) {
 
   const getRiskBadge = (riskLevel) => {
     switch (riskLevel) {
+      // Normalised labels (from api.js)
       case "SAFE":
+      case "LOW":
         return "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800";
       case "MODERATE RISK":
+      case "MODERATE":
         return "bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300 border-amber-200 dark:border-amber-800";
       case "HIGH RISK":
+      case "HIGH":
+      case "VERY_HIGH":
       default:
         return "bg-rose-100 text-rose-800 dark:bg-rose-950/80 dark:text-rose-300 border-rose-200 dark:border-rose-800";
     }

@@ -22,7 +22,7 @@ function MapBoundsUpdater({ start, destination, routes }) {
     // Collect all geometry points from all routes
     const allCoords = [];
     routes.forEach((route) => {
-      if (route.geometry) {
+      if (Array.isArray(route.geometry)) {
         route.geometry.forEach((coord) => allCoords.push(coord));
       }
     });
