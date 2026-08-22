@@ -3,59 +3,17 @@
 /**
  * NEXORA — Mock Routing Service
  *
- * NOTE: This module returns SYNTHETIC routing data.
- * It is NOT real-world route data.
- * Use only when USE_MOCK_ROUTING=true or when the real routing provider
- * is unavailable during development / hackathon demo.
+ * Uses the public OSRM demo server to fetch REAL road-following geometry.
+ * Falls back to straight-line interpolation only when OSRM is unreachable.
  *
- * Generates three geometrically distinct route alternatives between
- * any two coordinate pairs by interpolating slight path variations.
+ * OSRM route endpoint (no API key required):
+ *   GET https://router.project-osrm.org/route/v1/foot/{lng,lat};{lng,lat}
+ *       ?alternatives=3&geometries=geojson&overview=full&steps=false
  */
 
-/**
- * Linearly interpolate between two values.
- * @param {number} a
- * @param {number} b
- * @param {number} t  0–1
- */
-function lerp(a, b, t) {
-  return a + (b - a) * t;
-}
+const axios = require('axios');
 
-/**
- * Build a GeoJSON LineString with `steps` points between start and end,
- * offset laterally by `perpOffset` degrees to simulate a different street path.
- *
- * @param {{ lat: number, lng: number }} start
- * @param {{ lat: number, lng: number }} end
- * @param {number} perpOffset  Lateral offset in degrees (tiny values ~0.002)
- * @param {number} steps       Number of interpolated points
- * @returns {{ type: string, coordinates: number[][] }}
- */
-function buildGeometry(start, end, perpOffset, steps = 8) {
-  const coords = [];
-
-  // Direction vector
-  const dLat = end.lat - start.lat;
-  const dLng = end.lng - start.lng;
-
-  // Perpendicular unit vector (rotate 90°)
-  const len = Math.sqrt(dLat * dLat + dLng * dLng) || 1;
-  const perpLat = (-dLng / len) * perpOffset;
-  const perpLng = (dLat / len) * perpOffset;
-
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps;
-    // Mid-point bulge using a sine curve for realism
-    const bulge = Math.sin(Math.PI * t);
-    const lat = lerp(start.lat, end.lat, t) + perpLat * bulge;
-    const lng = lerp(start.lng, end.lng, t) + perpLng * bulge;
-    // GeoJSON order: [longitude, latitude]
-    coords.push([parseFloat(lng.toFixed(6)), parseFloat(lat.toFixed(6))]);
-  }
-
-  return { type: 'LineString', coordinates: coords };
-}
+const OSRM_BASE = 'https://router.project-osrm.org/route/v1/foot';
 
 /**
  * Haversine distance between two coordinate pairs (kilometres).
@@ -73,36 +31,92 @@ function haversineKm(start, end) {
 }
 
 /**
- * Returns three synthetic route alternatives.
- * Each has slightly different distance, duration, and geometry.
+ * Fetch up to 3 real road-following routes from the OSRM public demo server.
+ * Returns internal route objects with GeoJSON LineString geometry.
  *
  * @param {{ lat: number, lng: number }} start
  * @param {{ lat: number, lng: number }} destination
- * @returns {Array<{ rawIndex: number, geometry: object, distance: number, duration: number }>}
+ * @returns {Promise<Array>}
  */
-function getMockRoutes(start, destination) {
+async function fetchOSRMRoutes(start, destination) {
+  const coords = `${start.lng},${start.lat};${destination.lng},${destination.lat}`;
+  const url = `${OSRM_BASE}/${coords}`;
+
+  const response = await axios.get(url, {
+    params: {
+      alternatives: 3,
+      geometries: 'geojson',
+      overview: 'full',
+      steps: false,
+    },
+    timeout: 10000,
+  });
+
+  const routes = response.data.routes || [];
+  if (routes.length === 0) throw new Error('OSRM returned no routes');
+
+  return routes.map((route, i) => ({
+    rawIndex: i,
+    geometry: route.geometry, // already a GeoJSON LineString { type, coordinates: [[lng,lat],...] }
+    distance: parseFloat((route.distance / 1000).toFixed(2)), // metres → km
+    duration: Math.round(route.duration / 60),               // seconds → minutes
+  }));
+}
+
+/**
+ * Emergency straight-line fallback — used only when OSRM is completely unreachable.
+ * Produces a single route directly between the two points.
+ *
+ * @param {{ lat: number, lng: number }} start
+ * @param {{ lat: number, lng: number }} destination
+ * @returns {Array}
+ */
+function straightLineFallback(start, destination) {
+  console.warn('[NEXORA][MockRouting] OSRM unreachable — using straight-line fallback (not real roads).');
   const baseDist = haversineKm(start, destination);
 
-  // Three alternatives: slight detour variations
-  const variants = [
-    { offsets: [0.002, 0.001], distMult: 1.22, durationMult: 1.28 }, // longer / safer path
-    { offsets: [0.001, 0.0005], distMult: 1.10, durationMult: 1.12 }, // balanced middle path
-    { offsets: [0.000, 0.000], distMult: 1.00, durationMult: 1.00 }, // straight / fastest path
-  ];
-
-  return variants.map((v, i) => {
-    const distance = parseFloat((baseDist * v.distMult).toFixed(2));
-    // Assume average urban speed ~20 km/h for walking+transit estimate
-    const duration = Math.round((distance / 20) * 60 * v.durationMult);
-    const geometry = buildGeometry(start, destination, v.offsets[0]);
-
+  // Three parallel variants offset slightly so all three aren't identical
+  const offsets = [0.0015, 0.0, -0.0015];
+  return offsets.map((offset, i) => {
+    // Build a simple 10-point line with a tiny perpendicular nudge at the midpoint
+    const coords = [];
+    for (let step = 0; step <= 10; step++) {
+      const t = step / 10;
+      const bulge = Math.sin(Math.PI * t) * offset;
+      const dLat = destination.lat - start.lat;
+      const dLng = destination.lng - start.lng;
+      const len = Math.sqrt(dLat * dLat + dLng * dLng) || 1;
+      const lat = start.lat + dLat * t + (-dLng / len) * bulge;
+      const lng = start.lng + dLng * t + (dLat / len) * bulge;
+      coords.push([parseFloat(lng.toFixed(6)), parseFloat(lat.toFixed(6))]);
+    }
+    const distMult = [1.2, 1.1, 1.0][i];
     return {
       rawIndex: i,
-      geometry,
-      distance,     // km
-      duration,     // minutes
+      geometry: { type: 'LineString', coordinates: coords },
+      distance: parseFloat((baseDist * distMult).toFixed(2)),
+      duration: Math.round((baseDist * distMult) / 5 * 60), // ~5 km/h walk
     };
   });
+}
+
+/**
+ * Returns three road-following route alternatives via OSRM.
+ * Gracefully degrades to a straight-line fallback if OSRM is unavailable.
+ *
+ * @param {{ lat: number, lng: number }} start
+ * @param {{ lat: number, lng: number }} destination
+ * @returns {Promise<Array<{ rawIndex: number, geometry: object, distance: number, duration: number }>>}
+ */
+async function getMockRoutes(start, destination) {
+  try {
+    const routes = await fetchOSRMRoutes(start, destination);
+    console.log(`[NEXORA][MockRouting] OSRM returned ${routes.length} real road route(s).`);
+    return routes;
+  } catch (err) {
+    console.error('[NEXORA][MockRouting] OSRM request failed:', err.message);
+    return straightLineFallback(start, destination);
+  }
 }
 
 module.exports = { getMockRoutes };

@@ -26,11 +26,15 @@ const ORS_BASE_URL = process.env.ROUTING_API_URL || 'https://api.openrouteservic
 const ORS_API_KEY = process.env.ROUTING_API_KEY || '';
 const OSRM_BASE_URL = process.env.OSRM_BASE_URL || 'https://router.project-osrm.org';
 
+<<<<<<< HEAD
 // Distance and duration conversion constants
+=======
+>>>>>>> f8afbbd707b0cbd9d5218dcfda32fea037a32892
 const METRES_TO_KM = 0.001;
 const SECONDS_TO_MINUTES = 1 / 60;
 
 /**
+<<<<<<< HEAD
  * Fetch real foot/pedestrian route alternatives from OSRM (Open Source Routing Machine).
  * OSRM returns GeoJSON coordinates snapped strictly to OpenStreetMap roads, highways, and footpaths.
  *
@@ -93,6 +97,24 @@ async function fetchFromOSRM(start, destination) {
   }
 
   return results.slice(0, 3);
+=======
+ * Decode ORS encoded polyline to [[lng, lat], ...] array.
+ * ORS uses precision 5 encoding.
+ */
+function decodePolyline(encoded) {
+  const coords = [];
+  let index = 0, lat = 0, lng = 0;
+  while (index < encoded.length) {
+    let b, shift = 0, result = 0;
+    do { b = encoded.charCodeAt(index++) - 63; result |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20);
+    lat += (result & 1) ? ~(result >> 1) : result >> 1;
+    shift = 0; result = 0;
+    do { b = encoded.charCodeAt(index++) - 63; result |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20);
+    lng += (result & 1) ? ~(result >> 1) : result >> 1;
+    coords.push([lng / 1e5, lat / 1e5]); // [lng, lat] for GeoJSON
+  }
+  return coords;
+>>>>>>> f8afbbd707b0cbd9d5218dcfda32fea037a32892
 }
 
 /**
@@ -127,35 +149,75 @@ async function fetchFromORS(start, destination) {
       Authorization: ORS_API_KEY,
       'Content-Type': 'application/json',
     },
-    timeout: 8000,
+    timeout: 15000,
   });
 
   const routes = response.data.routes || [];
 
   return routes.map((route, i) => {
     const summary = route.summary || {};
-    const distance = parseFloat(
-      (summary.distance * METRES_TO_KM).toFixed(2)
-    );
+    const distance = parseFloat((summary.distance * METRES_TO_KM).toFixed(2));
     const duration = Math.round(summary.duration * SECONDS_TO_MINUTES);
+<<<<<<< HEAD
     const geometry = route.geometry || { type: 'LineString', coordinates: [] };
+=======
+
+    // ORS returns geometry as encoded polyline string by default.
+    // Decode it into GeoJSON LineString coordinates [[lng,lat],...]
+    let geometry = { type: 'LineString', coordinates: [] };
+    if (route.geometry && typeof route.geometry === 'string') {
+      geometry = { type: 'LineString', coordinates: decodePolyline(route.geometry) };
+    } else if (route.geometry && route.geometry.coordinates) {
+      geometry = route.geometry;
+    }
+>>>>>>> f8afbbd707b0cbd9d5218dcfda32fea037a32892
 
     return { rawIndex: i, geometry, distance, duration };
   });
 }
 
 /**
+ * Ensure a geometry value is a valid GeoJSON LineString object.
+ * Accepts either an existing GeoJSON object or a raw coordinates array.
+ *
+ * @param {object|Array} geometry
+ * @returns {{ type: string, coordinates: number[][] }}
+ */
+function normaliseGeometry(geometry) {
+  if (!geometry) return { type: 'LineString', coordinates: [] };
+  // Already a GeoJSON object
+  if (geometry.type === 'LineString' && Array.isArray(geometry.coordinates)) {
+    return geometry;
+  }
+  // Raw array of [lng, lat] pairs
+  if (Array.isArray(geometry)) {
+    return { type: 'LineString', coordinates: geometry };
+  }
+  return { type: 'LineString', coordinates: [] };
+}
+
+/**
  * Get route alternatives between two points.
+<<<<<<< HEAD
  * Priority order:
  *  1. OpenRouteService (if ROUTING_API_KEY is configured and not forced mock)
  *  2. OSRM Foot API (free, open source real road/street router, no key required)
  *  3. Mock routing (synthetic fallback if all network APIs fail)
+=======
+ * Automatically uses OSRM-backed mock data when:
+ *  - USE_MOCK_ROUTING=true, OR
+ *  - ROUTING_API_KEY is not set, OR
+ *  - ORS request fails (graceful fallback)
+ *
+ * All returned routes are guaranteed to have a valid GeoJSON LineString geometry.
+>>>>>>> f8afbbd707b0cbd9d5218dcfda32fea037a32892
  *
  * @param {{ lat: number, lng: number }} start
  * @param {{ lat: number, lng: number }} destination
  * @returns {Promise<Array>}  Array of normalised internal route objects
  */
 async function getRouteAlternatives(start, destination) {
+<<<<<<< HEAD
   if (USE_MOCK) {
     return getMockRoutes(start, destination);
   }
@@ -170,6 +232,32 @@ async function getRouteAlternatives(start, destination) {
     } catch (err) {
       console.warn('[NEXORA][Routing] ORS failed, falling back to OSRM:', err.message);
     }
+=======
+  if (USE_MOCK || !ORS_API_KEY) {
+    if (!ORS_API_KEY && !USE_MOCK) {
+      console.warn(
+        '[NEXORA][Routing] ROUTING_API_KEY not set — falling back to OSRM-based routing. ' +
+        'Set USE_MOCK_ROUTING=true to suppress this warning.'
+      );
+    }
+    const routes = await getMockRoutes(start, destination);
+    return routes.map((r) => ({ ...r, geometry: normaliseGeometry(r.geometry) }));
+  }
+
+  try {
+    const routes = await fetchFromORS(start, destination);
+    if (routes.length === 0) {
+      console.warn('[NEXORA][Routing] ORS returned no routes — falling back to OSRM.');
+      const fallback = await getMockRoutes(start, destination);
+      return fallback.map((r) => ({ ...r, geometry: normaliseGeometry(r.geometry) }));
+    }
+    return routes.map((r) => ({ ...r, geometry: normaliseGeometry(r.geometry) }));
+  } catch (err) {
+    console.error('[NEXORA][Routing] ORS request failed:', err.message);
+    console.warn('[NEXORA][Routing] Falling back to OSRM road routing.');
+    const fallback = await getMockRoutes(start, destination);
+    return fallback.map((r) => ({ ...r, geometry: normaliseGeometry(r.geometry) }));
+>>>>>>> f8afbbd707b0cbd9d5218dcfda32fea037a32892
   }
 
   // 2. Try OSRM (free, exact street & highway routes, zero API key needed)
