@@ -31,14 +31,14 @@ export default function SafetyFactors({ factors }) {
       label: "Crime Incident Index",
       val: factors.crimeRisk,
       icon: ShieldAlert,
-      higherIsBetter: false, // Lower is safer
+      higherIsBetter: true, // Backend: higher = lower crime risk = safer
     },
     {
       key: "isolation",
       label: "Route Isolation Index",
       val: factors.isolation,
       icon: Compass,
-      higherIsBetter: false, // Lower is safer
+      higherIsBetter: true, // Backend: higher = less isolated = safer
     },
   ];
 

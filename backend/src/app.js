@@ -9,9 +9,12 @@ const { notFound, errorHandler } = require('./middleware/errorHandler');
 const app = express();
 
 // ─── CORS ────────────────────────────────────────────────────────────────────
-const allowedOrigins = [
-  process.env.FRONTEND_URL || 'http://localhost:5173',
-];
+// FRONTEND_URL can be a comma-separated list for multiple allowed origins
+// e.g. FRONTEND_URL=http://localhost:5173,https://nexora.vercel.app
+const allowedOrigins = (process.env.FRONTEND_URL || 'http://localhost:5173')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
 
 app.use(
   cors({
