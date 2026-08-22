@@ -1,8 +1,17 @@
 import React from "react";
-import { Shield, Moon, Sun, Navigation, Sparkles, CheckCircle2, Server } from "lucide-react";
+import { Shield, Moon, Sun, Sparkles, Server, LogIn, UserPlus } from "lucide-react";
 import { PRESET_LOCATIONS } from "../services/mockData";
+import UserProfileMenu from "./UserProfileMenu";
 
-export default function Header({ nightMode, onToggleNightMode, onSelectPreset, isApiConnected }) {
+export default function Header({
+  nightMode,
+  onToggleNightMode,
+  onSelectPreset,
+  isApiConnected,
+  user,
+  onOpenAuth,
+  onLogout,
+}) {
   return (
     <header className="h-16 border-b border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-950/90 backdrop-blur-md px-4 lg:px-6 flex items-center justify-between sticky top-0 z-30 transition-colors duration-200">
       {/* Brand logo & name */}
@@ -26,7 +35,7 @@ export default function Header({ nightMode, onToggleNightMode, onSelectPreset, i
       </div>
 
       {/* Center/Right Actions */}
-      <div className="flex items-center gap-2 sm:gap-4">
+      <div className="flex items-center gap-2 sm:gap-3">
         {/* Preset Selector Dropdown for Hackathon Judging */}
         <div className="hidden md:flex items-center gap-1.5">
           <Sparkles className="w-4 h-4 text-amber-500" />
@@ -48,7 +57,7 @@ export default function Header({ nightMode, onToggleNightMode, onSelectPreset, i
         </div>
 
         {/* Backend Status Indicator */}
-        <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-800">
+        <div className="hidden xl:flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-800">
           <Server className="w-3.5 h-3.5 text-slate-400" />
           <span>{isApiConnected ? "API Connected" : "Safety Engine Active"}</span>
         </div>
@@ -66,16 +75,39 @@ export default function Header({ nightMode, onToggleNightMode, onSelectPreset, i
           {nightMode ? (
             <>
               <Moon className="w-4 h-4 text-indigo-400 fill-indigo-400 animate-pulse-subtle" />
-              <span className="font-semibold text-indigo-300">Night Journey</span>
+              <span className="font-semibold text-indigo-300 hidden sm:inline">Night Journey</span>
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
             </>
           ) : (
             <>
               <Sun className="w-4 h-4 text-amber-500" />
-              <span>Night Journey</span>
+              <span className="hidden sm:inline">Night Journey</span>
             </>
           )}
         </button>
+
+        {/* Auth Actions: Logged In vs Logged Out */}
+        {user ? (
+          <UserProfileMenu user={user} onLogout={onLogout} />
+        ) : (
+          <div className="flex items-center gap-1.5">
+            <button
+              onClick={() => onOpenAuth("login")}
+              className="px-3 py-1.5 text-xs font-semibold text-slate-700 hover:text-slate-900 dark:text-slate-200 dark:hover:text-white bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 rounded-lg flex items-center gap-1.5 transition-all cursor-pointer"
+            >
+              <LogIn className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+              <span>Log In</span>
+            </button>
+
+            <button
+              onClick={() => onOpenAuth("signup")}
+              className="px-3 py-1.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg flex items-center gap-1.5 shadow-sm shadow-indigo-500/20 transition-all cursor-pointer"
+            >
+              <UserPlus className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Sign Up</span>
+            </button>
+          </div>
+        )}
       </div>
     </header>
   );

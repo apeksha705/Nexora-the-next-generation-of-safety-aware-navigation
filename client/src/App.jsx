@@ -9,12 +9,19 @@ import SafetyFactors from "./components/SafetyFactors";
 import RouteExplanation from "./components/RouteExplanation";
 import MapView from "./components/MapView";
 import LoadingState from "./components/LoadingState";
+import AuthModal from "./components/AuthModal";
 import { fetchGeneratedRoutes, checkBackendHealth } from "./services/api";
+import { getActiveSession } from "./services/auth";
 import { PRESET_LOCATIONS } from "./services/mockData";
-import { Shield, Sparkles, Navigation, AlertTriangle, ArrowRight, RefreshCw, Layers, MapPin } from "lucide-react";
+import { Shield, Sparkles, Navigation, AlertTriangle, ArrowRight, Layers, MapPin } from "lucide-react";
 
 export default function App() {
-  // Application State
+  // Authentication State
+  const [user, setUser] = useState(null);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authInitialTab, setAuthInitialTab] = useState("login");
+
+  // Routing Application State
   const [startLocation, setStartLocation] = useState(PRESET_LOCATIONS[0].start);
   const [destination, setDestination] = useState(PRESET_LOCATIONS[0].destination);
   const [preference, setPreference] = useState(0.5); // 0.0 Speed <---> 1.0 Safety
@@ -26,10 +33,23 @@ export default function App() {
   const [isApiConnected, setIsApiConnected] = useState(false);
   const [activeMobileTab, setActiveMobileTab] = useState("map"); // 'map' or 'details'
 
-  // Check backend API connection status on mount
+  // Initialize Session and Backend Status on mount
   useEffect(() => {
+    // Restore persistent user session if available
+    const activeUser = getActiveSession();
+    if (activeUser) {
+      setUser(activeUser);
+    }
+
+    // Check Backend API Connection
     checkBackendHealth().then((connected) => setIsApiConnected(connected));
   }, []);
+
+  // Handle Opening Auth Modal
+  const handleOpenAuth = (tab = "login") => {
+    setAuthInitialTab(tab);
+    setAuthModalOpen(true);
+  };
 
   // Generate Routes Function
   const handleGenerateRoutes = useCallback(
@@ -98,6 +118,17 @@ export default function App() {
         onToggleNightMode={() => setNightMode((prev) => !prev)}
         onSelectPreset={handleSelectPreset}
         isApiConnected={isApiConnected}
+        user={user}
+        onOpenAuth={handleOpenAuth}
+        onLogout={() => setUser(null)}
+      />
+
+      {/* Auth Modal for Login & Signup */}
+      <AuthModal
+        isOpen={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        initialTab={authInitialTab}
+        onAuthSuccess={(authUser) => setUser(authUser)}
       />
 
       {/* Mobile Tab Toggle (Map vs Routes Controls) */}
