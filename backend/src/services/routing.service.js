@@ -25,9 +25,27 @@ const USE_MOCK = process.env.USE_MOCK_ROUTING === 'true';
 const ORS_BASE_URL = process.env.ROUTING_API_URL || 'https://api.openrouteservice.org';
 const ORS_API_KEY = process.env.ROUTING_API_KEY || '';
 
-// ORS returns distances in metres and durations in seconds — convert both.
 const METRES_TO_KM = 0.001;
 const SECONDS_TO_MINUTES = 1 / 60;
+
+/**
+ * Decode ORS encoded polyline to [[lng, lat], ...] array.
+ * ORS uses precision 5 encoding.
+ */
+function decodePolyline(encoded) {
+  const coords = [];
+  let index = 0, lat = 0, lng = 0;
+  while (index < encoded.length) {
+    let b, shift = 0, result = 0;
+    do { b = encoded.charCodeAt(index++) - 63; result |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20);
+    lat += (result & 1) ? ~(result >> 1) : result >> 1;
+    shift = 0; result = 0;
+    do { b = encoded.charCodeAt(index++) - 63; result |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20);
+    lng += (result & 1) ? ~(result >> 1) : result >> 1;
+    coords.push([lng / 1e5, lat / 1e5]); // [lng, lat] for GeoJSON
+  }
+  return coords;
+}
 
 /**
  * Fetch up to three route alternatives from OpenRouteService.
@@ -63,21 +81,24 @@ async function fetchFromORS(start, destination) {
       Authorization: ORS_API_KEY,
       'Content-Type': 'application/json',
     },
-    timeout: 8000,
+    timeout: 15000,
   });
 
   const routes = response.data.routes || [];
 
   return routes.map((route, i) => {
     const summary = route.summary || {};
-    const distance = parseFloat(
-      (summary.distance * METRES_TO_KM).toFixed(2)
-    );
+    const distance = parseFloat((summary.distance * METRES_TO_KM).toFixed(2));
     const duration = Math.round(summary.duration * SECONDS_TO_MINUTES);
 
-    // ORS returns geometry as an encoded polyline or GeoJSON depending on config.
-    // With geometry:true and no format override it returns GeoJSON geometry directly.
-    const geometry = route.geometry || { type: 'LineString', coordinates: [] };
+    // ORS returns geometry as encoded polyline string by default.
+    // Decode it into GeoJSON LineString coordinates [[lng,lat],...]
+    let geometry = { type: 'LineString', coordinates: [] };
+    if (route.geometry && typeof route.geometry === 'string') {
+      geometry = { type: 'LineString', coordinates: decodePolyline(route.geometry) };
+    } else if (route.geometry && route.geometry.coordinates) {
+      geometry = route.geometry;
+    }
 
     return { rawIndex: i, geometry, distance, duration };
   });
