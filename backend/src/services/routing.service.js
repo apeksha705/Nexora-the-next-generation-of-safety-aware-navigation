@@ -58,7 +58,7 @@ function decodePolyline(encoded) {
  * @returns {Promise<Array>}  Normalised internal route objects
  */
 async function fetchFromORS(start, destination) {
-  const url = `${ORS_BASE_URL}/v2/directions/driving-car`;
+  const url = `${ORS_BASE_URL}/v2/directions/foot-walking`;
 
   // ORS expects coordinates as [longitude, latitude]
   const body = {
