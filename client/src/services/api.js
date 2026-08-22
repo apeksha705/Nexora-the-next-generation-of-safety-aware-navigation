@@ -111,8 +111,8 @@ export async function fetchGeneratedRoutes({ start, destination, preference = 0.
       throw new Error("Invalid API response format");
     }
   } catch (err) {
-    console.warn("[NEXORA] Backend unavailable or timed out — falling back to mock data.", err.message);
-    return generateMockRoutes({ start, destination, preference, nightMode });
+    console.warn("[NEXORA] Backend unavailable or timed out — falling back to OSRM mock data.", err.message);
+    return await generateMockRoutes({ start, destination, preference, nightMode });
   }
 }
 

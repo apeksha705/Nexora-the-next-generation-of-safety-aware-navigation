@@ -105,11 +105,33 @@ async function fetchFromORS(start, destination) {
 }
 
 /**
+ * Ensure a geometry value is a valid GeoJSON LineString object.
+ * Accepts either an existing GeoJSON object or a raw coordinates array.
+ *
+ * @param {object|Array} geometry
+ * @returns {{ type: string, coordinates: number[][] }}
+ */
+function normaliseGeometry(geometry) {
+  if (!geometry) return { type: 'LineString', coordinates: [] };
+  // Already a GeoJSON object
+  if (geometry.type === 'LineString' && Array.isArray(geometry.coordinates)) {
+    return geometry;
+  }
+  // Raw array of [lng, lat] pairs
+  if (Array.isArray(geometry)) {
+    return { type: 'LineString', coordinates: geometry };
+  }
+  return { type: 'LineString', coordinates: [] };
+}
+
+/**
  * Get route alternatives between two points.
- * Automatically uses mock data when:
+ * Automatically uses OSRM-backed mock data when:
  *  - USE_MOCK_ROUTING=true, OR
  *  - ROUTING_API_KEY is not set, OR
- *  - ORS request fails (graceful fallback with a warning log)
+ *  - ORS request fails (graceful fallback)
+ *
+ * All returned routes are guaranteed to have a valid GeoJSON LineString geometry.
  *
  * @param {{ lat: number, lng: number }} start
  * @param {{ lat: number, lng: number }} destination
@@ -119,24 +141,27 @@ async function getRouteAlternatives(start, destination) {
   if (USE_MOCK || !ORS_API_KEY) {
     if (!ORS_API_KEY && !USE_MOCK) {
       console.warn(
-        '[NEXORA][Routing] ROUTING_API_KEY not set — falling back to mock routing. ' +
+        '[NEXORA][Routing] ROUTING_API_KEY not set — falling back to OSRM-based routing. ' +
         'Set USE_MOCK_ROUTING=true to suppress this warning.'
       );
     }
-    return getMockRoutes(start, destination);
+    const routes = await getMockRoutes(start, destination);
+    return routes.map((r) => ({ ...r, geometry: normaliseGeometry(r.geometry) }));
   }
 
   try {
     const routes = await fetchFromORS(start, destination);
     if (routes.length === 0) {
-      console.warn('[NEXORA][Routing] ORS returned no routes — falling back to mock.');
-      return getMockRoutes(start, destination);
+      console.warn('[NEXORA][Routing] ORS returned no routes — falling back to OSRM.');
+      const fallback = await getMockRoutes(start, destination);
+      return fallback.map((r) => ({ ...r, geometry: normaliseGeometry(r.geometry) }));
     }
-    return routes;
+    return routes.map((r) => ({ ...r, geometry: normaliseGeometry(r.geometry) }));
   } catch (err) {
     console.error('[NEXORA][Routing] ORS request failed:', err.message);
-    console.warn('[NEXORA][Routing] Falling back to mock routing data (synthetic — not real).');
-    return getMockRoutes(start, destination);
+    console.warn('[NEXORA][Routing] Falling back to OSRM road routing.');
+    const fallback = await getMockRoutes(start, destination);
+    return fallback.map((r) => ({ ...r, geometry: normaliseGeometry(r.geometry) }));
   }
 }
 
