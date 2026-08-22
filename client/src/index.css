@@ -1,0 +1,109 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+@layer base {
+  :root {
+    --color-canvas: #ffffff;
+    --color-canvas-soft: #fafafa;
+    --color-ink: #090d16;
+    --color-body: #475569;
+    --color-border: #e2e8f0;
+    --color-primary: #1e1b4b;
+    --color-brand: #3b82f6;
+  }
+
+  body {
+    font-family: Geist, Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    color: var(--color-ink);
+    background-color: var(--color-canvas);
+    margin: 0;
+    padding: 0;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: hidden;
+  }
+}
+
+/* Night Journey Mode Root Class */
+.night-journey-active {
+  --color-canvas: #090d16;
+  --color-canvas-soft: #0f172a;
+  --color-ink: #f8fafc;
+  --color-body: #94a3b8;
+  --color-border: #1e293b;
+}
+
+/* Custom Scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+.night-journey-active ::-webkit-scrollbar-thumb {
+  background: #334155;
+}
+
+/* Custom Leaflet Map Fixes & Overlays */
+.leaflet-container {
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  font-family: inherit;
+  background-color: #f1f5f9 !important;
+}
+
+.night-journey-active .leaflet-container {
+  background-color: #0b0f19 !important;
+  filter: brightness(0.85) contrast(1.1) invert(0.9) hue-rotate(190deg);
+}
+
+.night-journey-active .leaflet-tile-pane {
+  filter: brightness(0.9) contrast(1.1);
+}
+
+/* Custom Leaflet Marker Pins */
+.custom-start-marker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  background: #10b981;
+  color: white;
+  border-radius: 50%;
+  border: 3px solid white;
+  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.4);
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.custom-dest-marker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  background: #6366f1;
+  color: white;
+  border-radius: 50%;
+  border: 3px solid white;
+  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.4);
+  font-weight: 700;
+  font-size: 13px;
+}
+
+/* Animation utilities */
+@keyframes pulse-subtle {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.85; transform: scale(1.02); }
+}
+
+.animate-pulse-subtle {
+  animation: pulse-subtle 2s infinite ease-in-out;
+}

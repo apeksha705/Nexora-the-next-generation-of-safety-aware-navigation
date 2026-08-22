@@ -1,0 +1,7 @@
+.agents/
+.claude/
+.kilocode/
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+skills-lock.json    
